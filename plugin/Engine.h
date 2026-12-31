@@ -34,18 +34,25 @@ public:
         n = std::clamp ((int) std::floor (total - 0.2), 4, size);
         const double d = total - n;
         ap = (1 - d) / (1 + d);
+        // One loop of soft noise. It is filtered twice round so its end meets its start, then read back
+        // at the true (fractional) period. Without both steps the string clicks once per cycle.
         const double k = 1 - std::exp (-2 * pi * std::clamp (hz * 5, 500.0, 2200.0) / sr);
         double lp = 0, lp2 = 0, mean = 0, peak = 1e-6;
-        for (int i = 0; i < n; ++i) raw[(size_t) i] = random() * 2 - 1;
-        // filtered twice round, so the end of the loop meets its start
-        for (int pass = 0; pass < 2; ++pass)
-            for (int i = 0; i < n; ++i) { lp += k * (raw[(size_t) i] - lp); lp2 += k * (lp - lp2); buf[(size_t) i] = lp2; }
-        for (int i = 0; i < n; ++i) mean += buf[(size_t) i];
-        mean /= n;
-        for (int i = 0; i < n; ++i) { buf[(size_t) i] -= mean; peak = std::max (peak, std::abs (buf[(size_t) i])); }
-        for (int i = 0; i < n; ++i) buf[(size_t) i] *= velocity / peak;
-        last = buf[(size_t) n - 1];
-        apX = apY = 0.5 * (buf[(size_t) n - 1] + buf[(size_t) n - 2]);
+        for (int i = 0; i < n; ++i) noise[(size_t) i] = random() * 2 - 1;
+        for (int i = 0; i < 2 * n; ++i) { lp += k * (noise[(size_t) (i % n)] - lp); lp2 += k * (lp - lp2); soft[(size_t) (i % n)] = lp2; }
+        for (int i = 0; i < n; ++i) mean += soft[(size_t) i] / n;
+        for (int i = 0; i < n; ++i) { soft[(size_t) i] -= mean; peak = std::max (peak, std::abs (soft[(size_t) i])); }
+        const double scale = n / (total + 0.5), gain = velocity / peak;
+        const auto at = [&] (int i)
+        {
+            const double t = i * scale; const int f = (int) std::floor (t); const double u = t - f;
+            const auto q = [&] (int j) { return soft[(size_t) ((((f + j) % n) + n) % n)]; };
+            const double y0 = q (-1), y1 = q (0), y2 = q (1), y3 = q (2);
+            return gain * (y1 + 0.5 * u * (y2 - y0 + u * (2 * y0 - 5 * y1 + 4 * y2 - y3 + u * (3 * (y1 - y2) + y3 - y0))));
+        };
+        for (int i = 0; i < n; ++i) buf[(size_t) i] = at (i);
+        last = apX = apY = at (-201); // the loop filters start as if the string had always been moving
+        for (int i = -200; i < 0; ++i) { const double x = at (i), avg = 0.5 * (x + last) * loss; last = x; apY = ap * (avg - apY) + apX; apX = avg; }
         pos = 0; age = 0; fade = 1; fadeStep = 0; on = true;
         attack = (int) std::lround (sr * 0.008);
     }
@@ -70,7 +77,7 @@ public:
     }
 
 private:
-    std::vector<double> buf = std::vector<double> ((size_t) size), raw = std::vector<double> ((size_t) size);
+    std::vector<double> buf = std::vector<double> ((size_t) size), noise = std::vector<double> ((size_t) size), soft = std::vector<double> ((size_t) size);
     double sr = 48000, loss = 1, ap = 0, last = 0, apX = 0, apY = 0, fade = 1, fadeStep = 0;
     int n = 4, pos = 0, attack = 1;
 };

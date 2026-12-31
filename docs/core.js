@@ -9,24 +9,28 @@
 
   // One plucked string (Karplus-Strong). The allpass filter tunes the part of the delay smaller than one sample.
   class String_ {
-    constructor(sr) { this.sr = sr; this.buf = new Float32Array(4096); this.on = false; this.age = 0; this.fade = 1; this.fadeStep = 0; }
+    constructor(sr) { this.sr = sr; this.buf = new Float32Array(4096); this.noise = new Float32Array(4096); this.soft = new Float32Array(4096); this.on = false; this.age = 0; this.fade = 1; this.fadeStep = 0; }
     pluck(hz, vel, rand) {
       // decay: the root rings for about 5 seconds at any pitch
       this.loss = Math.pow(0.001, 1 / (hz * 5.5));
       const total = this.sr / hz - 0.5; // the averaging filter below adds half a sample
       this.len = Math.floor(total - 0.2); const d = total - this.len; this.ap = (1 - d) / (1 + d);
-      this.pos = 0; this.last = 0; this.apX = 0; this.apY = 0; this.age = 0; this.fade = 1; this.fadeStep = 0; this.on = true;
-      // The noise is filtered twice round the loop, so its end meets its start. Without that the string clicks once per cycle.
-      let lp = 0, lp2 = 0, mean = 0; const n = this.len, k = 1 - Math.exp(-2 * Math.PI * Math.min(2200, Math.max(500, hz * 5)) / this.sr);
-      for (let i = 0; i < n; i++) this.buf[i] = rand() * 2 - 1;
-      for (let i = 0; i < n; i++) { lp += k * (this.buf[i] - lp); lp2 += k * (lp - lp2); }
-      const raw = Float32Array.from(this.buf.subarray(0, n));
-      for (let i = 0; i < n; i++) { lp += k * (raw[i] - lp); lp2 += k * (lp - lp2); this.buf[i] = lp2; mean += lp2; }
-      mean /= n; let peak = 1e-6;
-      for (let i = 0; i < n; i++) { this.buf[i] -= mean; peak = Math.max(peak, Math.abs(this.buf[i])); }
-      for (let i = 0; i < n; i++) this.buf[i] *= vel / peak;
-      // start the filters as if the string had always been moving, or the first loop ends in a step
-      this.last = this.buf[n - 1]; this.apX = this.apY = 0.5 * (this.buf[n - 1] + this.buf[n - 2]);
+      this.pos = 0; this.age = 0; this.fade = 1; this.fadeStep = 0; this.on = true;
+      // One loop of soft noise. It is filtered twice round so its end meets its start, then read back
+      // at the true (fractional) period. Without both steps the string clicks once per cycle.
+      const n = this.len, k = 1 - Math.exp(-2 * Math.PI * Math.min(2200, Math.max(500, hz * 5)) / this.sr), noise = this.noise, soft = this.soft;
+      let lp = 0, lp2 = 0, mean = 0, peak = 1e-6;
+      for (let i = 0; i < n; i++) noise[i] = rand() * 2 - 1;
+      for (let i = 0; i < 2 * n; i++) { lp += k * (noise[i % n] - lp); lp2 += k * (lp - lp2); soft[i % n] = lp2; }
+      for (let i = 0; i < n; i++) mean += soft[i] / n;
+      for (let i = 0; i < n; i++) { soft[i] -= mean; peak = Math.max(peak, Math.abs(soft[i])); }
+      const scale = n / (total + 0.5), at = (i) => {
+        const t = i * scale, f = Math.floor(t), u = t - f, q = (j) => soft[(((f + j) % n) + n) % n], y0 = q(-1), y1 = q(0), y2 = q(1), y3 = q(2);
+        return (vel / peak) * (y1 + 0.5 * u * (y2 - y0 + u * (2 * y0 - 5 * y1 + 4 * y2 - y3 + u * (3 * (y1 - y2) + y3 - y0))));
+      };
+      for (let i = 0; i < n; i++) this.buf[i] = at(i);
+      this.last = this.apX = this.apY = at(-201); // the loop filters start as if the string had always been moving
+      for (let i = -200; i < 0; i++) { const x = at(i), avg = 0.5 * (x + this.last) * this.loss; this.last = x; this.apY = this.ap * (avg - this.apY) + this.apX; this.apX = avg; }
       this.attack = Math.round(this.sr * 0.008);
     }
     release(sec) { if (this.on && !this.fadeStep) this.fadeStep = 1 / (sec * this.sr); }
