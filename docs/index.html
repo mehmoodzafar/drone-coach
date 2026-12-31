@@ -1,78 +1,89 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><title>Drone Coach: sing against a drone and see how close you are</title>
+<link rel="icon" href="data:,"><title>Drone Coach: sing with a drone and see if you are in tune</title>
 <meta name="description" content="A practice plug-in for singers and string players. It plays a plucked drone and shows your pitch against pure intervals.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..110,400..700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#d5dcdb;--ink:#14211f;--soft:#43524f;--glass:#10231f;--line:#a9b5b2;--on:#59d3a2;--off:#ff8a5c;--key:#f4f6f5;--go:#b8391a}
+:root{--bg:#d5dcdb;--ink:#14211f;--soft:#43524f;--glass:#10231f;--line:#a9b5b2;--on:#59d3a2;--off:#ff8a5c;--key:#f4f6f5;--go:#b8391a;--sel:#0f7a55}
 *{box-sizing:border-box}html{background:var(--bg)}body{margin:0;color:var(--ink);font:400 16px/1.5 Archivo,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 main{max-width:1120px;margin:0 auto;padding:28px 20px 64px}
 h1{font-size:clamp(30px,4.6vw,46px);line-height:1.05;font-stretch:80%;font-weight:700;letter-spacing:-.01em;margin:0 0 8px;text-wrap:balance}
 .lead{margin:0 0 20px;max-width:60ch;color:var(--soft);font-size:18px}
 .unit{background:#c3ccca;border-radius:14px;padding:14px;box-shadow:0 1px 0 #eef2f1 inset,0 18px 40px -22px #14211f88}
-.glass{position:relative;background:var(--glass);border-radius:8px;overflow:hidden}
-canvas{display:block;width:100%;height:clamp(300px,46vw,440px)}
-.read{position:absolute;right:20px;top:14px;text-align:right;color:#e6f1ed;pointer-events:none;background:#10231fd9;padding:6px 10px;border-radius:6px}
-.read b{display:block;font-size:clamp(28px,5vw,50px);line-height:1;font-stretch:80%;font-weight:700}.read span{font-size:17px;color:#a9c2ba}
+.glass{display:grid;grid-template-columns:1fr 290px;background:var(--glass);border-radius:8px;overflow:hidden}
+canvas{display:block;width:100%;height:clamp(300px,38vw,400px)}
+.read{display:flex;flex-direction:column;justify-content:center;padding:18px 22px;color:#e6f1ed;background:#0b1a17}
+.read .now{font-size:15px;color:#a9c2ba}.read .note{font-size:92px;line-height:1;font-stretch:80%;font-weight:700;margin:2px 0 0}
+.read .deg{font-size:17px;color:#a9c2ba;min-height:26px}.read .word{font-size:30px;line-height:1.15;font-weight:700;font-stretch:85%;margin:16px 0 2px}.read .cents{font-size:15px;color:#a9c2ba;min-height:23px}
+.gauge{width:100%;height:auto;margin-top:8px;overflow:visible}#needle{transition:transform .09s linear;transform-origin:120px 112px}
+.panel{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px 34px;margin-top:16px;padding:2px 4px 6px}
+.name{font-weight:600;font-size:15px;margin:0 0 8px}
+.piano{position:relative;display:grid;grid-template-columns:repeat(7,1fr);gap:3px;height:112px}
+.piano button{padding:0;min-height:0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;border-radius:0 0 6px 6px;border-color:#9aa8a4}
+.piano .b{position:absolute;top:0;width:9.4%;height:66px;transform:translateX(-50%);background:#1b2a27;color:#dbe6e2;border-color:#1b2a27;font-size:13px;z-index:1}.piano .b:hover{background:#31443f}
+.piano button[aria-pressed=true],.piano .b[aria-pressed=true]{background:var(--sel);border-color:var(--sel);color:#fff}
 .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:center}
 button{font:inherit;font-weight:600;min-height:46px;padding:0 18px;border-radius:7px;border:1px solid #8f9d99;background:var(--key);color:var(--ink);cursor:pointer;touch-action:manipulation}
 button:hover{background:#fff}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #0b5bd3;outline-offset:2px}
 button.main{background:var(--go);border-color:var(--go);color:#fff}button.main:hover{background:#9d2f14}
 button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
-.keys{display:grid;grid-template-columns:repeat(12,1fr);gap:5px;margin-top:12px}.keys button{padding:0;min-width:0}
-.knobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px 26px;margin-top:16px}
+.knobs{display:grid;grid-template-columns:1fr 1fr;gap:14px 24px}.seg{margin-top:12px}.seg button{min-height:44px;padding:0 14px;font-size:15px;flex:1 1 auto}
 label{display:block;font-weight:600;font-size:15px}label output{float:right;font-weight:400;color:var(--soft)}
 input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--ink)}
 .say{margin:12px 2px 0;min-height:24px;color:var(--soft)}
 h2{font-size:27px;font-stretch:80%;line-height:1.15;margin:52px 0 8px;font-weight:700}p{max-width:66ch;margin:0 0 14px}
 table{border-collapse:collapse;width:100%;max-width:760px;margin:14px 0}th,td{text-align:left;padding:10px 14px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600;width:42%}
 a{color:#0b4aa8}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px 48px}ul{margin:0;padding-left:20px}li{margin:0 0 8px}
-@media(max-width:720px){.keys{grid-template-columns:repeat(6,1fr)}.two{grid-template-columns:1fr}main{padding-top:20px}.row button{flex:1 1 auto}}
+@media(max-width:820px){.panel{grid-template-columns:1fr}.glass{grid-template-columns:1fr}.read{display:grid;grid-template-columns:auto 1fr;column-gap:18px;align-items:center;padding:14px 16px;order:-1}.read .now{grid-column:1/-1}.read .note{font-size:64px;grid-row:2/4;min-width:78px}.read .word{margin:0;font-size:24px}.read .deg{display:none}.gauge{grid-column:1/-1;max-width:230px;margin:4px auto 0}canvas{height:270px}}
+@media(max-width:720px){.two{grid-template-columns:1fr}main{padding-top:20px}.row button{flex:1 1 auto}}
 </style></head><body><main>
-<h1>Hear the drone. Sing. See how close you are.</h1>
-<p class="lead">A practice tool for singers and string players. The lines are pure intervals, not piano notes. Your pitch turns green when it sits inside 10 cents.</p>
+<h1>Sing with the drone. Get to green.</h1>
+<p class="lead">Drone Coach is a plug-in for singers and string players. It plays one steady note, listens to you, and shows if you are too low, too high or in tune.</p>
 <section class="unit" aria-label="Drone Coach">
-  <div class="glass"><canvas id="cv" role="img" aria-label="Your pitch over time against the notes of the scale"></canvas>
-    <div class="read" aria-hidden="true"><b id="deg">Ready</b><span id="cents">press Play the sample singer</span></div></div>
-  <div class="row"><button class="main" id="demo">Play the sample singer</button><button id="drone" aria-pressed="false">Drone only</button><button id="mic" aria-pressed="false">Use my microphone</button></div>
-  <p class="say" id="say" role="status">The sample singer lands a little flat or sharp on some notes, then corrects it.</p>
-  <div class="keys" id="keys" role="group" aria-label="Drone note"></div>
-  <div class="row" id="second" role="group" aria-label="Second string"></div>
+  <div class="glass"><canvas id="cv" role="img" aria-label="Your voice as a line moving across the notes of the scale. Green is in tune, orange is off."></canvas>
+    <div class="read"><span class="now" id="now">Preview, sound off</span><span class="note" id="note">D</span><span class="deg" id="deg">&nbsp;</span>
+      <span class="word" id="word">In tune</span><span class="cents" id="cents">&nbsp;</span>
+      <svg class="gauge" viewBox="0 0 240 122" aria-hidden="true"><g fill="none" stroke-width="12"><path stroke="#ff8a5c" d="M23.9 90.6A98.5 98.5 0 0 1 102.9 15"/><path stroke="#59d3a2" d="M106.3 14.5A98.5 98.5 0 0 1 133.7 14.5"/><path stroke="#ff8a5c" d="M137.1 15A98.5 98.5 0 0 1 216.1 90.6"/></g>
+        <g id="needle"><path d="M120 112L120 32" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="120" cy="112" r="8" fill="#fff"/></g>
+        <g fill="#a9c2ba" font-size="15"><text x="8" y="116">too low</text><text x="232" y="116" text-anchor="end">too high</text></g></svg></div></div>
+  <div class="row"><button class="main" id="demo">Play it with sound</button><button id="mic" aria-pressed="false">Sing into your microphone</button><button id="drone" aria-pressed="false">Drone only</button></div>
+  <p class="say" id="say" role="status">A sample singer is being checked. The line turns green when the note is right.</p>
+  <div class="panel"><div><p class="name">Pick your note</p><div class="piano" id="keys" role="group" aria-label="Drone note"></div><div class="row seg" id="second" role="group" aria-label="Second string"></div></div>
   <div class="knobs">
-    <label>Time between plucks<output id="o-speed"></output><input type="range" id="speed" min="0.7" max="2" step="0.05" value="1.15"></label>
-    <label>Bridge buzz<output id="o-buzz"></output><input type="range" id="buzz" min="0" max="1" step="0.01" value="0.35"></label>
-    <label>Drone level<output id="o-level"></output><input type="range" id="level" min="0" max="1" step="0.01" value="0.7"></label>
-    <label>A4 reference<output id="o-a4"></output><input type="range" id="a4" min="430" max="446" step="1" value="440"></label>
-  </div>
+    <label>Speed<output id="o-speed"></output><input type="range" id="speed" min="0.7" max="2" step="0.05" value="1.15"></label>
+    <label>String buzz<output id="o-buzz"></output><input type="range" id="buzz" min="0" max="1" step="0.01" value="0.35"></label>
+    <label>Drone volume<output id="o-level"></output><input type="range" id="level" min="0" max="1" step="0.01" value="0.7"></label>
+    <label>Tuning (A4)<output id="o-a4"></output><input type="range" id="a4" min="430" max="446" step="1" value="440"></label>
+  </div></div>
 </section>
+<div id="native"><!--NATIVE--></div>
 <h2>Does it click? How heavy is it?</h2>
 <p>Press the button. It plays 20 seconds of drone as fast as your computer can, moves a knob 4 times a second, and looks for clicks in every sample.</p>
 <button id="check">Run the check on this computer</button>
 <table id="res" hidden><tbody></tbody></table>
-<div id="native"><!--NATIVE--></div>
-<h2>What this is</h2>
+<h2>Good to know</h2>
 <div class="two"><ul><li>Built with Claude Code. The numbers come from automatic tests, and you can run them yourself.</li><li>The drone is calculated, there are no recordings in it.</li><li>Your microphone sound stays in this browser tab. Nothing is recorded or sent.</li></ul>
-<ul><li>Use headphones with the microphone, or it hears the drone too.</li><li>It follows one voice or one instrument, not chords.</li><li><a href="https://github.com/mehmoodzafar/drone-coach">Read the code and the tests</a></li></ul></div>
+<ul><li>Use headphones with the microphone, or it hears the drone too.</li><li>It follows one voice or one instrument, not chords.</li><li>The lines are pure intervals, so a good 3rd sits a little lower than on a piano. In tune means within 10 cents, a tenth of a piano step.</li><li><a href="https://github.com/mehmoodzafar/drone-coach">Read the code and the tests</a></li></ul></div>
 </main>
 <script src="core.js"></script>
 <script>
 const C=DroneCore,$=i=>document.getElementById(i),calm=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const P={key:2,octave:3,second:7,speed:1.15,buzz:.35,level:.7,a4:440,play:0};
-let ctx,node,out,an,buf,mode="",stream,voice,trace=[],hist=[],held=0,strings=[0,0,0,0],lastRead=0,stopT;
+let ctx,node,out,an,buf,mode="",stream,voice,trace=[],quietFor=0,strings=[0,0,0,0],lastRead=0,stopT;
 const root=()=>C.keyHz(P.key,P.octave,P.a4),name=d=>C.NOTES[(P.key+d)%12],say=t=>$("say").textContent=t;
-C.NOTES.forEach((n,i)=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>set({key:i});b.setAttribute("aria-pressed",i===P.key);$("keys").append(b)});
-[[7,"With the 5th"],[5,"With the 4th"],[11,"With the major 7th"]].forEach(([v,t])=>{const b=document.createElement("button");b.textContent=t;b.dataset.v=v;b.onclick=()=>set({second:v});b.setAttribute("aria-pressed",v===P.second);$("second").append(b)});
+{const at={1:1,3:2,6:4,8:5,10:6};C.NOTES.forEach((n,i)=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>set({key:i});if(at[i]){b.className="b";b.style.left=at[i]/7*100+"%"}$("keys").append(b)})}
+[[7,"Add the 5th"],[5,"Add the 4th"],[11,"Add the major 7th"]].forEach(([v,t])=>{const b=document.createElement("button");b.textContent=t;b.dataset.v=v;b.onclick=()=>set({second:v});b.setAttribute("aria-pressed",v===P.second);$("second").append(b)});
 function set(o){Object.assign(P,o);[...$("keys").children].forEach((b,i)=>b.setAttribute("aria-pressed",i===P.key));[...$("second").children].forEach(b=>b.setAttribute("aria-pressed",+b.dataset.v===P.second));
-  $("o-speed").textContent=P.speed.toFixed(2)+" s";$("o-buzz").textContent=Math.round(P.buzz*100)+"%";$("o-level").textContent=Math.round(P.level*100)+"%";$("o-a4").textContent=P.a4+" Hz";
-  if(node)node.port.postMessage({...P});if(o.key!==undefined&&mode==="demo")sing()}
+  $("o-speed").textContent=(1.15/P.speed).toFixed(2)+"x";$("o-buzz").textContent=Math.round(P.buzz*100)+"%";$("o-level").textContent=Math.round(P.level*100)+"%";$("o-a4").textContent=P.a4+" Hz";
+  if(node)node.port.postMessage({...P});if(o.key!==undefined){if(mode==="demo")sing();else if(!mode)preview()}}
 ["speed","buzz","level","a4"].forEach(k=>$(k).oninput=e=>set({[k]:+e.target.value}));
 async function wake(){if(!ctx){ctx=new (window.AudioContext||webkitAudioContext)({latencyHint:"interactive"});await ctx.audioWorklet.addModule("core.js");await ctx.audioWorklet.addModule("worklet.js");
   node=new AudioWorkletNode(ctx,"drone",{numberOfInputs:0,outputChannelCount:[2]});node.port.onmessage=e=>{strings[e.data]=1};node.connect(ctx.destination);
   an=ctx.createAnalyser();an.fftSize=2048;buf=new Float32Array(2048);out=ctx.createGain();out.gain.value=.22;out.connect(ctx.destination)}await ctx.resume()}
 function quiet(){clearTimeout(stopT);if(voice){const v=voice;voice=null;v.amp.gain.cancelScheduledValues(ctx.currentTime);v.amp.gain.setTargetAtTime(0,ctx.currentTime,.03);setTimeout(()=>{v.osc.stop();v.lfo.stop();v.amp.disconnect()},200)}
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
-function ui(m){mode=m;$("drone").setAttribute("aria-pressed",m==="drone");$("mic").setAttribute("aria-pressed",m==="mic");$("demo").textContent=m==="demo"?"Stop":"Play the sample singer";P.play=m?1:0;set({});held=0;hist=[];if(!m){$("deg").textContent="Ready";$("cents").textContent="press Play the sample singer"}}
+function ui(m){mode=m;$("drone").setAttribute("aria-pressed",m==="drone");$("mic").setAttribute("aria-pressed",m==="mic");$("demo").textContent=m==="demo"?"Stop":"Play it with sound";P.play=m?1:0;set({});$("now").textContent=m==="demo"?"The sample singer sings":m==="mic"?"You sing":m==="drone"?"Drone is playing":"Preview, sound off";if(!m)preview();else show(null)}
 // [interval, error at the start in cents, seconds]: the singer drifts to the right place inside each note
 const TUNE=[[0,-28,2],[2,0,1.2],[4,34,2.6],[5,-6,1.2],[7,-42,2.8],[9,20,2],[7,0,1.4],[4,-25,2.2],[2,8,1.2],[0,0,2.6]];
 function sing(){if(voice)quiet();const t0=ctx.currentTime+.12,osc=ctx.createOscillator(),amp=ctx.createGain(),lfo=ctx.createOscillator(),dep=ctx.createGain(),h=24,re=new Float32Array(h),im=new Float32Array(h);
@@ -81,17 +92,25 @@ function sing(){if(voice)quiet();const t0=ctx.currentTime+.12,osc=ctx.createOsci
   osc.setPeriodicWave(ctx.createPeriodicWave(re,im));amp.gain.value=0;lfo.frequency.value=5.1;dep.gain.value=f0*.0024;lfo.connect(dep).connect(osc.frequency);osc.connect(amp);amp.connect(an);amp.connect(out);
   let t=t0;for(const [d,err,len] of TUNE){const f=f0*C.RATIOS[d];osc.frequency.setTargetAtTime(f*2**(err/1200),t,.03);osc.frequency.setTargetAtTime(f,t+len*.42,.13);amp.gain.setTargetAtTime(.8,t,.05);amp.gain.setTargetAtTime(.5,t+len-.14,.04);t+=len}
   amp.gain.setTargetAtTime(0,t-.2,.08);osc.start(t0);lfo.start(t0);voice={osc,amp,lfo};stopT=setTimeout(()=>{if(mode==="demo")sing()},(t-ctx.currentTime+1.2)*1000)}
-$("demo").onclick=async()=>{if(mode==="demo"){quiet();return ui("")}await wake();quiet();trace=[];ui("demo");sing();say("Orange means off, green means inside 10 cents. Watch the 5th: it starts 42 cents flat, then settles.")};
+$("demo").onclick=async()=>{if(mode==="demo"){quiet();return ui("")}await wake();quiet();trace=[];ui("demo");sing();say("Listen to the 5th: the singer starts too low, then slides up until it locks with the drone.")};
 $("drone").onclick=async()=>{const off=mode==="drone";await wake();quiet();ui(off?"":"drone");say(off?"Stopped.":"The drone is playing. Pick your note below.")};
-$("mic").onclick=async()=>{if(mode==="mic"){quiet();ui("");return say("Microphone is off.")}try{await wake();const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});quiet();stream=s;ctx.createMediaStreamSource(s).connect(an);trace=[];ui("mic");say("Sing or play one long note. Headphones on, please.")}catch(e){say("The browser did not give the microphone. The sample singer works without it.")}};
+$("mic").onclick=async()=>{if(mode==="mic"){quiet();ui("");return say("The microphone is off.")}try{await wake();const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});quiet();stream=s;ctx.createMediaStreamSource(s).connect(an);trace=[];ui("mic");say("Sing or play one long note. Headphones on, please.")}catch(e){say("The browser did not allow the microphone. The sample singer works without it.")}};
 // ---- picture
 const cv=$("cv"),g=cv.getContext("2d");let W,H;function size(){const r=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*r;cv.height=H*r;g.setTransform(r,0,0,r,0,0)}addEventListener("resize",size);size();
 const pad=26,Y=c=>H-pad-(c+60)/1320*(H-2*pad),MAIN=[0,2,4,5,7,9,11];
-function read(now){if(!ctx||(mode!=="demo"&&mode!=="mic")||now-lastRead<28)return;const dt=Math.min(.1,(now-lastRead)/1000);lastRead=now;an.getFloatTimeDomainData(buf);const p=C.pitch(buf,ctx.sampleRate);
-  if(!p){trace.push({t:now,c:null});held=0;return}const a=C.against(p.hz,root()),pos=1200*Math.log2(C.RATIOS[a.degree])+a.cents,ok=Math.abs(a.cents)<=10;trace.push({t:now,c:pos,ok});hist.push(ok);if(hist.length>900)hist.shift();held=ok?held+dt:0;
-  $("deg").textContent=name(a.degree)+"  "+C.DEGREES[a.degree];$("deg").style.color=ok?"#59d3a2":"#ff8a5c";const c=Math.round(a.cents);
-  $("cents").textContent=(c===0?"0 cents":Math.abs(c)+" cents "+(c<0?"flat":"sharp"))+", "+Math.round(100*hist.filter(Boolean).length/hist.length)+"% in tune"}
-function draw(now){requestAnimationFrame(draw);read(now);while(trace.length&&now-trace[0].t>9000)trace.shift();g.clearRect(0,0,W,H);const x0=W<560?74:104,span=W-x0-16;g.textBaseline="middle";g.font="600 14px Archivo, sans-serif";
+// The big reading: the note, a plain word, and the needle
+function show(a){const n=$("needle").style;if(!a){$("note").textContent=mode==="drone"?name(0):"–";$("deg").textContent="";$("word").textContent=mode==="drone"?"Just listen":"Waiting for a note";$("word").style.color=$("note").style.color="#e6f1ed";$("cents").textContent="";n.opacity=.25;n.transform="rotate(0deg)";return}
+  const c=Math.round(a.cents),d=Math.abs(c),ok=Math.abs(a.cents)<=10,col=ok?"#59d3a2":"#ff8a5c";$("note").textContent=name(a.degree);$("deg").textContent=a.degree?C.DEGREES[a.degree]+" above "+name(0):"same as the drone";
+  $("word").textContent=ok?"In tune":(d<25?"A little ":"")+(d<25?"too ":"Too ")+(c<0?"low":"high");$("note").style.color=$("word").style.color=col;$("cents").textContent=c===0?"exactly on the note":d+" cents "+(c<0?"flat":"sharp");n.opacity=1;n.transform=`rotate(${Math.max(-50,Math.min(50,a.cents))*1.55}deg)`}
+// The silent preview follows the same tune as the sample singer, worked out instead of heard
+const LEN=TUNE.reduce((a,x)=>a+x[2],0);let pre0=0;
+function sung(t){t=((t%LEN)+LEN)%LEN;let i=0;while(t>TUNE[i][2]){t-=TUNE[i][2];i++}const cents=k=>{const [d,e]=TUNE[k];return 1200*Math.log2(C.RATIOS[d])+e},from=i?cents(i-1)-TUNE[i-1][1]:0,[d,e,len]=TUNE[i],pure=1200*Math.log2(C.RATIOS[d]);let c=pure+e+(from-pure-e)*Math.exp(-t/.03);if(t>len*.42)c=pure+e*Math.exp(-(t-len*.42)/.13);c+=4*Math.sin(2*Math.PI*5.1*t);const a=C.against(root()*2**(c/1200),root());return{c,ok:Math.abs(a.cents)<=10,a}}
+let still=0;function preview(){const now=still=performance.now();pre0=now-15.4e3;trace=[];for(let t=now-9000;t<now;t+=33){const v=sung((t-pre0)/1000);trace.push({t,c:v.c,ok:v.ok})}show(sung(15.4).a)}
+function read(now){if(now-lastRead<28)return;const dt=Math.min(.1,(now-lastRead)/1000);
+  if(!mode){if(calm)return;lastRead=now;const v=sung((now-pre0)/1000);trace.push({t:now,c:v.c,ok:v.ok});return show(v.a)}
+  if(!ctx||mode==="drone")return;lastRead=now;an.getFloatTimeDomainData(buf);const p=C.pitch(buf,ctx.sampleRate);
+  if(!p){trace.push({t:now,c:null});quietFor+=dt;if(quietFor>.35)show(null);return}quietFor=0;const a=C.against(p.hz,root()),pos=1200*Math.log2(C.RATIOS[a.degree])+a.cents;trace.push({t:now,c:pos,ok:Math.abs(a.cents)<=10});show(a)}
+function draw(now){requestAnimationFrame(draw);read(now);if(calm&&!mode)now=still;while(trace.length&&now-trace[0].t>9000)trace.shift();g.clearRect(0,0,W,H);const x0=W<560?44:124,span=W-x0-16;g.textBaseline="middle";g.font="600 14px Archivo, sans-serif";
   strings=strings.map(s=>s*.975);const ring={0:Math.max(strings[1],strings[2],strings[3]),[P.second]:strings[0]};
   for(const d of [...MAIN,12]){const c=d===12?1200:1200*Math.log2(C.RATIOS[d]),y=Y(c),s=ring[d%12]||0,hot=d%12===0||d===P.second;
     if(d!==12||1){g.fillStyle=hot?"#59d3a21f":"#ffffff0b";g.fillRect(x0,Y(c+10),span,Y(c-10)-Y(c+10))}
@@ -102,5 +121,5 @@ function draw(now){requestAnimationFrame(draw);read(now);while(trace.length&&now
 $("check").onclick=()=>{$("check").textContent="Checking…";$("check").disabled=true;setTimeout(()=>{const sr=ctx?ctx.sampleRate:48000,r=C.selfTest(sr,128,20,()=>performance.now());
   const rows=[["Processor load",`${r.load.toFixed(2)}% of one core (${r.seconds} s of sound made in ${Math.round(r.ms)} ms)`],["Buffer",`128 samples at ${sr/1000} kHz = ${(128000/sr).toFixed(1)} ms`],["Clicks",r.found?`${r.found} found`:`none found in ${r.seconds} s, with ${r.moves} knob moves`],["Computer",`${navigator.hardwareConcurrency||"?"} threads, ${(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform}`]];
   $("res").hidden=false;$("res").tBodies[0].innerHTML=rows.map(([a,b])=>`<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join("");$("check").disabled=false;$("check").textContent="Run it again"},60)};
-set({});requestAnimationFrame(draw);
+set({});preview();requestAnimationFrame(draw);
 </script></body></html>

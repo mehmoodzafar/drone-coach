@@ -5,6 +5,7 @@ jobs:
   plugin:
     strategy: { fail-fast: false, matrix: { include: [{ os: windows-latest, name: Windows }, { os: macos-latest, name: macOS }, { os: ubuntu-latest, name: Linux }] } }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
@@ -30,7 +31,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -yq imagemagick > /dev/null
-          xvfb-run -a -s "-screen 0 900x640x24" bash -c '"build/DroneCoach_artefacts/Release/Standalone/Drone Coach" & sleep 6; import -window root plugin-window.png; kill %1'
+          xvfb-run -a -s "-screen 0 960x700x24" bash -c '"build/DroneCoach_artefacts/Release/Standalone/Drone Coach" & sleep 6; import -window root plugin-window.png; kill %1'
       - name: Pack
         if: always()
         run: |

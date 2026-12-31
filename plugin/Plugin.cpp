@@ -106,24 +106,31 @@ public:
             b.setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xfff4f6f5)); b.setColour (juce::ComboBox::textColourId, ink); b.setColour (juce::ComboBox::arrowColourId, ink); b.setColour (juce::ComboBox::outlineColourId, juce::Colour (0xff8f9d99));
             boxes.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.state, id, b));
         };
-        box (key, "key", notes, "Note"); box (octave, "octave", { "Octave 2", "Octave 3", "Octave 4" }, "Octave"); box (second, "second", { "With the 5th", "With the 4th", "With the major 7th" }, "Second string");
+        for (int k = 0; k < 12; ++k)
+        {
+            auto& b = keys[(size_t) k]; b.setButtonText (notes[k]); b.setTitle ("Drone note " + notes[k]); b.black = isBlack (k);
+            b.onClick = [this, k] { if (auto* q = p.state.getParameter ("key")) { q->beginChangeGesture(); q->setValueNotifyingHost (q->convertTo0to1 ((float) k)); q->endChangeGesture(); } };
+        }
+        for (bool black : { false, true }) for (int k = 0; k < 12; ++k) if (isBlack (k) == black) addAndMakeVisible (keys[(size_t) k]); // black keys on top
+        box (octave, "octave", { "Octave 2", "Octave 3", "Octave 4" }, "Octave"); box (second, "second", { "Add the 5th", "Add the 4th", "Add the major 7th" }, "Second string");
         int i = 0;
         for (auto* id : { "speed", "buzz", "level", "a4" })
         {
             auto& s = sliders[(size_t) i];
-            s.setSliderStyle (juce::Slider::LinearHorizontal); s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 58, 22); s.setTitle (p.state.getParameter (id)->getName (40));
+            s.setSliderStyle (juce::Slider::LinearHorizontal); s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 58, 22); s.setTitle (juce::StringArray { "Time between plucks", "String buzz", "Drone volume", "Tuning (A4)" }[i]);
             s.setColour (juce::Slider::thumbColourId, ink); s.setColour (juce::Slider::trackColourId, ink); s.setColour (juce::Slider::backgroundColourId, juce::Colour (0xff9fadaa)); s.setColour (juce::Slider::textBoxTextColourId, ink); s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
             addAndMakeVisible (s); sliderA.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.state, id, s)); ++i;
         }
-        setResizable (true, true); setResizeLimits (620, 420, 1400, 950); setSize (820, 540);
+        setResizable (true, true); setResizeLimits (760, 520, 1500, 1000); setSize (900, 600);
         startTimerHz (30);
     }
     void paint (juce::Graphics& g) override
     {
         g.fillAll (juce::Colour (0xffc3ccca));
-        const auto a = glass().toFloat();
-        g.setColour (juce::Colour (0xff10231f)); g.fillRoundedRectangle (a, 7.0f);
-        const float x0 = a.getX() + 108, w = a.getRight() - 14 - x0;
+        const auto whole = glass().toFloat();
+        g.setColour (juce::Colour (0xff10231f)); g.fillRoundedRectangle (whole, 7.0f);
+        const auto side = whole.withLeft (whole.getRight() - 240.0f), a = whole.withRight (side.getX());
+        const float x0 = a.getX() + 118, w = a.getRight() - 16 - x0;
         const auto y = [a] (double c) { return (float) (a.getBottom() - 24 - (c + 60) / 1320 * (a.getHeight() - 48)); };
         const auto s = p.settings();
         g.setFont (juce::FontOptions (14.0f));
@@ -141,28 +148,62 @@ public:
                 const auto x = [&] (size_t k) { return x0 + w * (float) (k + points - trace.size()) / (float) points; };
                 g.setColour (trace[i].ok ? good : bad); g.drawLine ({ x (i - 1), y (trace[i - 1].cents), x (i), y (trace[i].cents) }, 4.0f);
             }
-        const auto r = a.reduced (18, 12).removeFromTop (74).removeFromRight (250);
-        g.setColour (juce::Colour (0xd910231f)); g.fillRoundedRectangle (r, 6);
-        g.setColour (now.ok ? good : now.on ? bad : juce::Colour (0xffe6f1ed)); g.setFont (juce::FontOptions (32.0f, juce::Font::bold)); g.drawText (title, r.withTrimmedRight (8).withHeight (42), juce::Justification::centredRight);
-        g.setColour (juce::Colour (0xffa9c2ba)); g.setFont (juce::FontOptions (16.0f)); g.drawText (detail, r.withTrimmedRight (8).withTrimmedTop (42), juce::Justification::centredRight);
+        paintReading (g, side);
         g.setColour (ink); g.setFont (juce::FontOptions (14.0f));
         for (auto& sl : sliders) g.drawText (sl.getTitle(), sl.getBounds().withHeight (18).translated (4, -17), juce::Justification::centredLeft);
     }
     void resized() override
     {
-        auto b = getLocalBounds().reduced (14).removeFromBottom (108);
-        auto top = b.removeFromTop (34);
-        play.setBounds (top.removeFromLeft (110)); key.setBounds (top.removeFromLeft (84)); top.removeFromLeft (10); octave.setBounds (top.removeFromLeft (120)); top.removeFromLeft (10); second.setBounds (top.removeFromLeft (190));
-        b.removeFromTop (32); const int w = b.getWidth() / 4;
-        for (auto& s : sliders) s.setBounds (b.removeFromLeft (w).withTrimmedRight (10).withHeight (28));
+        auto b = getLocalBounds().reduced (14).removeFromBottom (166).withTrimmedTop (12);
+        auto left = b.removeFromLeft (juce::jmin (430, b.getWidth() / 2)); b.removeFromLeft (26);
+        auto piano = left.removeFromTop (108); const float kw = (float) piano.getWidth() / 7.0f; int white = 0;
+        for (int k = 0; k < 12; ++k)
+        {
+            if (! isBlack (k)) { keys[(size_t) k].setBounds (juce::Rectangle<float> ((float) piano.getX() + kw * (float) white++, (float) piano.getY(), kw - 3, 108).toNearestInt()); continue; }
+            keys[(size_t) k].setBounds (juce::Rectangle<float> ((float) piano.getX() + kw * (float) white - kw * 0.33f - 1.5f, (float) piano.getY(), kw * 0.66f, 64).toNearestInt());
+        }
+        left.removeFromTop (10);
+        play.setBounds (left.removeFromLeft (100)); octave.setBounds (left.removeFromLeft (108)); left.removeFromLeft (8); second.setBounds (left.withTrimmedRight (3));
+        const int w = b.getWidth() / 2, h = b.getHeight() / 2;
+        for (size_t i = 0; i < 4; ++i) sliders[i].setBounds (juce::Rectangle<int> (b.getX() + (int) (i % 2) * w, b.getY() + (int) (i / 2) * h, w, h).withTrimmedTop (22).withHeight (28).withTrimmedRight (8));
     }
 
 private:
     struct Point { double cents = 0; bool on = false, ok = false; };
     static constexpr size_t points = 240;
-    juce::Rectangle<int> glass() const { return getLocalBounds().reduced (14).withTrimmedBottom (120); }
+    static bool isBlack (int k) { return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
+    struct Key : juce::Button
+    {
+        bool black = false;
+        Key() : Button ({}) {}
+        void paintButton (juce::Graphics& g, bool over, bool) override
+        {
+            const auto r = getLocalBounds().toFloat().reduced (0.5f);
+            const bool on = getToggleState();
+            g.setColour (on ? juce::Colour (0xff0f7a55) : black ? juce::Colour (over ? 0xff31443f : 0xff1b2a27) : juce::Colour (over ? 0xffffffff : 0xfff4f6f5)); g.fillRoundedRectangle (r, 5);
+            g.setColour (hasKeyboardFocus (true) ? juce::Colour (0xff0b5bd3) : juce::Colour (0xff8f9d99)); g.drawRoundedRectangle (r, 5, hasKeyboardFocus (true) ? 2.5f : 1.0f);
+            g.setColour (on || black ? juce::Colours::white : juce::Colour (0xff14211f)); g.setFont (juce::FontOptions (black ? 13.0f : 15.0f, juce::Font::bold)); g.drawText (getButtonText(), getLocalBounds().removeFromBottom (28), juce::Justification::centred);
+        }
+    };
+    // The note, a plain word and a needle: readable from a music stand
+    void paintReading (juce::Graphics& g, juce::Rectangle<float> r)
+    {
+        g.setColour (juce::Colour (0xff0b1a17)); g.fillRoundedRectangle (r, 7);
+        r = r.reduced (20, 14);
+        const auto col = now.ok ? good : now.on ? bad : juce::Colour (0xffe6f1ed), soft = juce::Colour (0xffa9c2ba);
+        auto dial = r.removeFromBottom (118);
+        const auto line = [&] (const juce::String& t, float size, float height, juce::Colour c, bool bold) { g.setColour (c); g.setFont (juce::FontOptions (size, bold ? juce::Font::bold : juce::Font::plain)); g.drawText (t, r.removeFromTop (height), juce::Justification::centredLeft); };
+        line (title, juce::jmin (84.0f, r.getHeight() * 0.42f), juce::jmin (84.0f, r.getHeight() * 0.42f), col, true); line (detail, 15, 22, soft, false); r.removeFromTop (8); line (word, 25, 30, col, true); line (cents, 15, 20, soft, false);
+        const float cx = dial.getCentreX(), cy = dial.getBottom() - 20, rad = 88; const auto rads = [] (double c) { return (float) (juce::jlimit (-50.0, 50.0, c) * 1.55 * drone::pi / 180); };
+        const auto arc = [&] (double from, double to, juce::Colour c) { juce::Path q; q.addCentredArc (cx, cy, rad, rad, 0, rads (from), rads (to), true); g.setColour (c); g.strokePath (q, juce::PathStrokeType (11)); };
+        arc (-50, -11, bad); arc (-9.5, 9.5, good); arc (11, 50, bad);
+        const float t = rads (needle); g.setColour (juce::Colours::white.withAlpha (now.on ? 1.0f : 0.25f)); g.drawLine (cx, cy, cx + std::sin (t) * 72, cy - std::cos (t) * 72, 4); g.fillEllipse (cx - 7, cy - 7, 14, 14);
+        g.setColour (soft); g.setFont (juce::FontOptions (14.0f)); g.drawText ("too low", dial.removeFromBottom (18).removeFromLeft (70), juce::Justification::centredLeft); g.drawText ("too high", juce::Rectangle<float> (dial.getRight() - 70, cy + 2, 70, 18), juce::Justification::centredRight);
+    }
+    juce::Rectangle<int> glass() const { return getLocalBounds().reduced (14).withTrimmedBottom (166); }
     void timerCallback() override
     {
+        const int k = p.settings().key; for (int i = 0; i < 12; ++i) keys[(size_t) i].setToggleState (i == k, juce::dontSendNotification);
         const double sr = p.getSampleRate(); Point pt;
         if (sr > 0)
         {
@@ -180,20 +221,24 @@ private:
             {
                 const auto a = drone::against (hz, drone::keyHz (s.key, s.octave, s.a4)); const int c = juce::roundToInt (a.cents);
                 pt = { 1200 * std::log2 (drone::ratios[(size_t) a.degree]) + a.cents, true, std::abs (a.cents) <= 10 };
-                title = notes[(s.key + a.degree) % 12] + "  " + degrees[a.degree]; detail = c == 0 ? juce::String ("0 cents") : juce::String (std::abs (c)) + " cents " + (c < 0 ? "flat" : "sharp");
+                const int d = std::abs (c); const char* way = c < 0 ? "low" : "high";
+                title = notes[(s.key + a.degree) % 12]; detail = a.degree == 0 ? juce::String ("same as the drone") : degrees[a.degree] + " above " + notes[s.key];
+                word = pt.ok ? juce::String ("In tune") : juce::String (d < 25 ? "A little too " : "Too ") + way; cents = c == 0 ? juce::String ("exactly on the note") : juce::String (d) + " cents " + (c < 0 ? "flat" : "sharp");
+                needle += 0.45 * (a.cents - needle); silence = 0;
             }
-            else { title = "Sing or play"; detail = idle; }
+            else if (++silence > 10) { title = "-"; detail = {}; word = "Sing or play"; cents = idle; needle = 0; }
         }
-        now = pt; trace.push_back (pt); if (trace.size() > points) trace.erase (trace.begin());
+        if (pt.on || silence > 10) now = pt; // a short gap does not make the reading flicker
+        trace.push_back (pt); if (trace.size() > points) trace.erase (trace.begin());
         repaint (glass());
     }
     Processor& p;
     const juce::Colour ink { 0xff14211f }, good { 0xff59d3a2 }, bad { 0xffff8a5c };
-    juce::ToggleButton play; juce::ComboBox key, octave, second; std::array<juce::Slider, 4> sliders;
+    juce::ToggleButton play; juce::ComboBox octave, second; std::array<Key, 12> keys; std::array<juce::Slider, 4> sliders;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> playA;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> boxes;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sliderA;
-    std::vector<Point> trace; std::vector<float> buf; Point now; juce::String title { "Sing or play" }, idle { p.wrapperType == juce::AudioProcessor::wrapperType_Standalone ? "unmute the input in Options" : "one long note" }, detail { idle }; int lastHead = -1;
+    std::vector<Point> trace; std::vector<float> buf; Point now; juce::String idle { p.wrapperType == juce::AudioProcessor::wrapperType_Standalone ? "unmute the input in Options" : "one long note" }, title { "-" }, detail, word { "Sing or play" }, cents { idle }; double needle = 0; int silence = 99, lastHead = -1;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Editor)
 };
 
