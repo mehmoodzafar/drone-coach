@@ -34,6 +34,7 @@ input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--ink)}
 .say{margin:12px 2px 0;min-height:24px;color:var(--soft)}
 h2{font-size:27px;font-stretch:80%;line-height:1.15;margin:52px 0 8px;font-weight:700}p{max-width:66ch;margin:0 0 14px}
 table{border-collapse:collapse;width:100%;max-width:760px;margin:14px 0}th,td{text-align:left;padding:10px 14px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600;width:42%}
+.shot{display:block;width:100%;max-width:900px;height:auto;border-radius:10px;margin:6px 0 18px}.os{max-width:900px}.os th{width:auto}.scroll{overflow-x:auto}
 a{color:#0b4aa8}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px 48px}ul{margin:0;padding-left:20px}li{margin:0 0 8px}
 @media(max-width:820px){.panel{grid-template-columns:1fr}.glass{grid-template-columns:1fr}.read{display:grid;grid-template-columns:auto 1fr;column-gap:18px;align-items:center;padding:14px 16px;order:-1}.read .now{grid-column:1/-1}.read .note{font-size:64px;grid-row:2/4;min-width:78px}.read .word{margin:0;font-size:24px}.read .deg{display:none}.gauge{grid-column:1/-1;max-width:230px;margin:4px auto 0}canvas{height:270px}}
 @media(max-width:720px){.two{grid-template-columns:1fr}main{padding-top:20px}.row button{flex:1 1 auto}}
@@ -57,7 +58,12 @@ a{color:#0b4aa8}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px 48px}ul{
     <label>Tuning (A4)<output id="o-a4"></output><input type="range" id="a4" min="430" max="446" step="1" value="440"></label>
   </div></div>
 </section>
-<div id="native"><!--NATIVE--></div>
+<div id="native"><h2>The plug-in, for your music program</h2>
+<p>Put it on a voice or instrument track. Your sound passes through, and the drone is added. VST3 on all three, AU on Mac, and a version that runs on its own.</p>
+<img class="shot" src="plugin-window.png" width="908" height="664" alt="The Drone Coach plug-in window, with the note graph, the tuner needle, the piano keys and the sliders" decoding="async">
+<div class="scroll"><table class="os"><thead><tr><th>Computer</th><th>Processor load</th><th>Clicks in 20 s</th><th>pluginval, level 10</th></tr></thead><tbody><tr><th scope="row">Windows<br><a href="https://github.com/mehmoodzafar/drone-coach/releases/latest/download/Drone-Coach-Windows.zip">Download</a></th><td>0.19% of one core</td><td>none found</td><td>passed</td></tr><tr><th scope="row">Mac<br><a href="https://github.com/mehmoodzafar/drone-coach/releases/latest/download/Drone-Coach-macOS.zip">Download</a></th><td>0.09% of one core</td><td>none found</td><td>passed</td></tr><tr><th scope="row">Linux<br><a href="https://github.com/mehmoodzafar/drone-coach/releases/latest/download/Drone-Coach-Linux.zip">Download</a></th><td>0.26% of one core</td><td>none found</td><td>passed</td></tr></tbody></table></div>
+<p>Measured on GitHub's build machines at 48 kHz with a buffer of 128 samples. The same test also runs at 44.1 and 96 kHz, with buffers of 32 and 512. The downloads are not signed yet, so Windows and Mac show a warning the first time.</p>
+</div><!--/NATIVE-->
 <h2>Does it click? How heavy is it?</h2>
 <p>Press the button. It plays 20 seconds of drone as fast as your computer can, moves a knob 4 times a second, and looks for clicks in every sample.</p>
 <button id="check">Run the check on this computer</button>
@@ -101,7 +107,7 @@ const pad=26,Y=c=>H-pad-(c+60)/1320*(H-2*pad),MAIN=[0,2,4,5,7,9,11];
 // The big reading: the note, a plain word, and the needle
 function show(a){const n=$("needle").style;if(!a){$("note").textContent=mode==="drone"?name(0):"–";$("deg").textContent="";$("word").textContent=mode==="drone"?"Just listen":"Waiting for a note";$("word").style.color=$("note").style.color="#e6f1ed";$("cents").textContent="";n.opacity=.25;n.transform="rotate(0deg)";return}
   const c=Math.round(a.cents),d=Math.abs(c),ok=Math.abs(a.cents)<=10,col=ok?"#59d3a2":"#ff8a5c";$("note").textContent=name(a.degree);$("deg").textContent=a.degree?C.DEGREES[a.degree]+" above "+name(0):"same as the drone";
-  $("word").textContent=ok?"In tune":(d<25?"A little ":"")+(d<25?"too ":"Too ")+(c<0?"low":"high");$("note").style.color=$("word").style.color=col;$("cents").textContent=c===0?"exactly on the note":d+" cents "+(c<0?"flat":"sharp");n.opacity=1;n.transform=`rotate(${Math.max(-50,Math.min(50,a.cents))*1.55}deg)`}
+  $("word").textContent=ok?"In tune":(d<25?"A little ":"")+(d<25?"too ":"Too ")+(c<0?"low":"high");$("note").style.color=$("word").style.color=col;$("cents").textContent=c===0?"exactly on the note":d+(d===1?" cent ":" cents ")+(c<0?"flat":"sharp");n.opacity=1;n.transform=`rotate(${Math.max(-50,Math.min(50,a.cents))*1.55}deg)`}
 // The silent preview follows the same tune as the sample singer, worked out instead of heard
 const LEN=TUNE.reduce((a,x)=>a+x[2],0);let pre0=0;
 function sung(t){t=((t%LEN)+LEN)%LEN;let i=0;while(t>TUNE[i][2]){t-=TUNE[i][2];i++}const cents=k=>{const [d,e]=TUNE[k];return 1200*Math.log2(C.RATIOS[d])+e},from=i?cents(i-1)-TUNE[i-1][1]:0,[d,e,len]=TUNE[i],pure=1200*Math.log2(C.RATIOS[d]);let c=pure+e+(from-pure-e)*Math.exp(-t/.03);if(t>len*.42)c=pure+e*Math.exp(-(t-len*.42)/.13);c+=4*Math.sin(2*Math.PI*5.1*t);const a=C.against(root()*2**(c/1200),root());return{c,ok:Math.abs(a.cents)<=10,a}}
