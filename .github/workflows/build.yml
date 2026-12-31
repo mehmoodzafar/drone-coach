@@ -26,11 +26,23 @@ jobs:
           P=$(find build -name '*.vst3' -type d | head -1); [ -n "$P" ] || P=$(find build -name '*.vst3' | head -1)
           case "$RUNNER_OS" in macOS) V=pv/pluginval.app/Contents/MacOS/pluginval;; Windows) V=pv/pluginval.exe;; *) chmod +x pv/pluginval; V="xvfb-run -a pv/pluginval";; esac
           $V --strictness-level 10 --validate-in-process --timeout-ms 120000 --validate "$P" 2>&1 | tee "pluginval-${{ matrix.name }}.txt"; exit ${PIPESTATUS[0]}
-      - name: Collect
+      - name: Picture of the real plug-in window
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -yq imagemagick > /dev/null
+          xvfb-run -a -s "-screen 0 900x640x24" bash -c '"build/DroneCoach_artefacts/Release/Standalone/Drone Coach" & sleep 6; import -window root plugin-window.png; kill %1'
+      - name: Pack
         if: always()
         run: |
-          mkdir -p out && for f in $(find build -path '*Release*' \( -name '*.vst3' -o -name '*.component' -o -name '*.app' \) -prune | tr ' ' '?'); do cp -R $f out/; done
-          find build -path '*Standalone*' -type f \( -name 'Drone Coach.exe' -o -name 'Drone Coach' \) -not -path '*.app/*' -exec cp {} out/ \; ; cp *.txt out/ 2>/dev/null || true; ls -R out | head -40
+          mkdir -p out && cp *.txt *.png out/ 2>/dev/null || true
+          cd build/DroneCoach_artefacts/Release || exit 0
+          Z="$GITHUB_WORKSPACE/out/Drone-Coach-${{ matrix.name }}.zip"
+          case "$RUNNER_OS" in
+            Windows) 7z a "$(cygpath -w "$Z")" "VST3/Drone Coach.vst3" "Standalone/Drone Coach.exe" > /dev/null;;
+            macOS) zip -qry "$Z" "VST3/Drone Coach.vst3" "AU/Drone Coach.component" "Standalone/Drone Coach.app";;
+            *) zip -qry "$Z" "VST3/Drone Coach.vst3" "Standalone/Drone Coach";;
+          esac
+          ls -la "$GITHUB_WORKSPACE/out"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "Drone-Coach-${{ matrix.name }}", path: out }

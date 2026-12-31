@@ -46,5 +46,13 @@ int main()
     }
     { Drone d; Settings p; d.prepare (48000); p.play = true; d.set (p); std::vector<double> x (96000); for (auto& v : x) v = d.next(); double w; const int a = clicks (x, 48000, w); for (size_t i = 50000; i < x.size(); ++i) x[i] += 0.05; check (a == 0 && clicks (x, 48000, w) == 1, "the click finder finds a click that was put in"); }
     { const Place t = against (220 * std::pow (2.0, 4 / 12.0), 220); check (t.degree == 4 && std::abs (t.cents - 13.7) < 0.1, "a piano major 3rd reads 14 cents sharp of the pure one"); }
+    { // dragging a tuning knob retunes the strings all the time
+        Drone d; Settings p; d.prepare (48000); p.play = true; d.set (p); std::vector<double> x (48000 * 10); double w;
+        for (size_t i = 0; i < x.size(); ++i) { if (i % 128 == 0 && (i / 48000) % 2) { p.a4 = 430 + (double) ((i / 128) % 17); d.set (p); } x[i] = d.next(); }
+        const int c = clicks (x, 48000, w); std::snprintf (line, sizeof line, "A4 moved every 128 samples: %d clicks, worst %.1f of 16", c, w); check (c == 0, line); }
+    { // the same drone at every rate: the bass must not get thinner at 96 kHz
+        double loud[2] {}; int k = 0;
+        for (double sr : { 48000.0, 96000.0 }) { Drone d; Settings p; p.octave = 2; p.buzz = 0; d.prepare (sr); p.play = true; d.set (p); double e = 0; const int n = (int) sr * 20; for (int i = 0; i < n; ++i) { const double v = d.next(); e += v * v; } loud[k++] = 10 * std::log10 (e / n); }
+        std::snprintf (line, sizeof line, "level at 96 kHz against 48 kHz: %.1f dB", loud[1] - loud[0]); check (std::abs (loud[1] - loud[0]) < 2, line); }
     return failed;
 }

@@ -91,6 +91,7 @@ public:
         for (auto& v : voices) v.on = false;
         level = 0; buzz = p.buzz; step = wait = 0; dc = dcX = 0;
         smooth = 1 - std::exp (-1.0 / (0.02 * sr));
+        dcR = std::exp (-240.0 / sr); // 38 Hz at every sample rate
     }
     void set (const Settings& s)
     {
@@ -102,36 +103,38 @@ public:
     }
     double next()
     {
-        if (p.play && --wait <= 0) { pluck(); wait = (int) std::lround (p.speed * sr * 0.8); }
+        if (p.play && --wait <= 0) wait = (int) std::lround (pluck() ? p.speed * sr * 0.8 : sr * 0.005);
         buzz += smooth * (p.buzz - buzz);
         level += smooth * (p.level - level);
         double x = 0;
         for (auto& v : voices) if (v.on) x += v.next();
         const double y = x * (1 - 0.5 * buzz) + buzz * 0.32 * std::tanh (7 * x); // the bridge buzz
-        dc = y - dcX + 0.995 * dc; dcX = y;
+        dc = y - dcX + dcR * dc; dcX = y;
         return std::tanh (dc * level * 0.75);
     }
     bool silent() const { return std::none_of (voices.begin(), voices.end(), [] (const String& v) { return v.on; }); }
 
 private:
     double random() { seed = (seed * 16807) % 2147483647; return (double) seed / 2147483647.0; }
-    void pluck()
+    // false when every string is still sounding: wait a moment, cutting one off would click
+    bool pluck()
     {
         const double root = keyHz (p.key, p.octave, p.a4);
         const std::array<double, 4> hz { root * ratios[(size_t) p.second] / 2, root, root, root / 2 };
-        String* free = nullptr; String* oldest = &voices[0];
+        String* free = nullptr;
         for (auto& v : voices)
         {
             if (! v.on && free == nullptr) free = &v;
-            if (v.age > oldest->age) oldest = &v;
             if (v.on && v.age > sr * p.speed * 5) v.release (0.4);
         }
-        (free != nullptr ? *free : *oldest).pluck (hz[(size_t) step], 0.5, sr, [this] { return random(); });
+        if (free == nullptr) return false;
+        free->pluck (hz[(size_t) step], 0.5, sr, [this] { return random(); });
         step = (step + 1) % 4;
+        return true;
     }
     std::array<String, 10> voices;
     Settings p;
-    double sr = 48000, smooth = 0.001, buzz = 0.35, level = 0, dc = 0, dcX = 0;
+    double sr = 48000, smooth = 0.001, buzz = 0.35, level = 0, dc = 0, dcX = 0, dcR = 0.995;
     int step = 0, wait = 0;
     long long seed = 7;
 };

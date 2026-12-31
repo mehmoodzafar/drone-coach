@@ -1,6 +1,7 @@
 // Drone Coach: put it on a voice or instrument track. It adds the drone and shows your pitch against pure intervals.
 #include "Engine.h"
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <limits>
 
 static const juce::StringArray notes { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
 static const juce::StringArray degrees { "root", "minor 2nd", "major 2nd", "minor 3rd", "major 3rd", "4th", "tritone", "5th", "minor 6th", "major 6th", "minor 7th", "major 7th" };
@@ -39,6 +40,7 @@ public:
         juce::ScopedNoDenormals noDenormals;
         engine.set (settings());
         const int ins = getTotalNumInputChannels(), outs = getTotalNumOutputChannels();
+        const bool pass = wrapperType != wrapperType_Standalone; // on its own, microphone to speakers would howl
         int h = head.load (std::memory_order_relaxed);
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
@@ -47,7 +49,7 @@ public:
             ring[(size_t) h].store (ins > 0 ? in / (float) ins : 0.0f, std::memory_order_relaxed);
             h = (h + 1) & (ringSize - 1);
             const float d = (float) engine.next();
-            for (int c = 0; c < outs; ++c) b.addSample (c, i, d);
+            for (int c = 0; c < outs; ++c) b.setSample (c, i, (pass ? b.getSample (c, i) : 0.0f) + d);
         }
         head.store (h, std::memory_order_release);
     }
@@ -56,7 +58,7 @@ public:
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.5; }
+    double getTailLengthSeconds() const override { return std::numeric_limits<double>::infinity(); } // the drone keeps playing when the singer stops
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram (int) override {}
@@ -70,7 +72,8 @@ private:
     {
         using namespace juce;
         const auto id = [] (const char* s) { return ParameterID { s, 1 }; };
-        const auto pc = AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v * 100)) + "%"; });
+        const auto pc = AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v * 100)) + "%"; })
+                            .withValueFromStringFunction ([] (const String& t) { return t.getFloatValue() / 100.0f; });
         AudioProcessorValueTreeState::ParameterLayout l;
         l.add (std::make_unique<AudioParameterBool> (id ("play"), "Drone", true));
         l.add (std::make_unique<AudioParameterChoice> (id ("key"), "Note", notes, 2));
@@ -163,18 +166,23 @@ private:
         const double sr = p.getSampleRate(); Point pt;
         if (sr > 0)
         {
-            const int n = std::min (Processor::ringSize / 2, (int) (sr * 0.043)), h = p.head.load (std::memory_order_acquire);
+            const int skip = std::max (1, (int) (sr / 44100)), n = (int) (sr / skip * 0.043), h = p.head.load (std::memory_order_acquire);
             if (h == lastHead) return; // the host is not sending sound, keep the picture still
             lastHead = h; buf.resize ((size_t) n);
-            for (int i = 0; i < n; ++i) buf[(size_t) i] = p.ring[(size_t) ((h - n + i + Processor::ringSize) & (Processor::ringSize - 1))].load (std::memory_order_relaxed);
-            const auto s = p.settings(); const double hz = drone::pitch (buf.data(), n, sr);
+            for (int i = 0; i < n; ++i) // at 88.2 kHz and up, average neighbours: the screen does not need more
+            {
+                float sum = 0;
+                for (int j = 0; j < skip; ++j) sum += p.ring[(size_t) ((h - n * skip + i * skip + j + Processor::ringSize) & (Processor::ringSize - 1))].load (std::memory_order_relaxed);
+                buf[(size_t) i] = sum / (float) skip;
+            }
+            const auto s = p.settings(); const double hz = drone::pitch (buf.data(), n, sr / skip);
             if (hz > 0)
             {
                 const auto a = drone::against (hz, drone::keyHz (s.key, s.octave, s.a4)); const int c = juce::roundToInt (a.cents);
                 pt = { 1200 * std::log2 (drone::ratios[(size_t) a.degree]) + a.cents, true, std::abs (a.cents) <= 10 };
                 title = notes[(s.key + a.degree) % 12] + "  " + degrees[a.degree]; detail = c == 0 ? juce::String ("0 cents") : juce::String (std::abs (c)) + " cents " + (c < 0 ? "flat" : "sharp");
             }
-            else { title = "Sing or play"; detail = "one long note"; }
+            else { title = "Sing or play"; detail = idle; }
         }
         now = pt; trace.push_back (pt); if (trace.size() > points) trace.erase (trace.begin());
         repaint (glass());
@@ -185,7 +193,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> playA;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> boxes;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sliderA;
-    std::vector<Point> trace; std::vector<float> buf; Point now; juce::String title { "Sing or play" }, detail { "one long note" }; int lastHead = -1;
+    std::vector<Point> trace; std::vector<float> buf; Point now; juce::String title { "Sing or play" }, idle { p.wrapperType == juce::AudioProcessor::wrapperType_Standalone ? "unmute the input in Options" : "one long note" }, detail { idle }; int lastHead = -1;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Editor)
 };
 

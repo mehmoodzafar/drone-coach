@@ -50,7 +50,7 @@
       this.sr = sr; this.s = seed; this.rand = () => { this.s = (this.s * 16807) % 2147483647; return this.s / 2147483647; };
       this.voices = Array.from({ length: 10 }, () => new String_(sr));
       this.p = { key: 2, octave: 3, second: 7, speed: 1.15, buzz: 0.35, level: 0.7, a4: 440, play: 0 };
-      this.buzz = 0.35; this.level = 0; this.step = 0; this.wait = 0; this.dc = 0; this.dcX = 0; this.plucks = 0;
+      this.buzz = 0.35; this.level = 0; this.step = 0; this.wait = 0; this.dc = 0; this.dcX = 0; this.plucks = 0; this.dcR = Math.exp(-240 / sr); // 38 Hz at every sample rate
     }
     set(o) {
       const was = this.p; this.p = Object.assign({}, was, o);
@@ -61,21 +61,22 @@
     }
     // the classic order: second string, root, root, low root
     pattern() { const r = keyHz(this.p.key, this.p.octave, this.p.a4); return [r * RATIOS[this.p.second] / 2, r, r, r / 2]; }
+    // false when every string is still sounding: wait a moment, cutting one off would click
     pluck() {
-      const hz = this.pattern()[this.step]; this.step = (this.step + 1) % 4; this.plucks++;
-      let v = this.voices.find((x) => !x.on); if (!v) v = this.voices.reduce((a, b) => (a.age > b.age ? a : b));
+      const v = this.voices.find((x) => !x.on);
       for (const o of this.voices) if (o.on && o.age > this.sr * this.p.speed * 5) o.release(0.4);
-      v.pluck(hz, 0.5, this.rand);
+      if (!v) return false;
+      v.pluck(this.pattern()[this.step], 0.5, this.rand); this.step = (this.step + 1) % 4; this.plucks++; return true;
     }
     process(out) {
       const k = 1 - Math.exp(-1 / (0.02 * this.sr)); // 20 ms smoothing: a moved knob never steps
       for (let i = 0; i < out.length; i++) {
-        if (this.p.play && --this.wait <= 0) { this.pluck(); this.wait = Math.round(this.p.speed * this.sr * 0.8); }
+        if (this.p.play && --this.wait <= 0) this.wait = Math.round(this.pluck() ? this.p.speed * this.sr * 0.8 : this.sr * 0.005);
         this.buzz += k * (this.p.buzz - this.buzz); this.level += k * (this.p.level - this.level);
         let x = 0; for (const v of this.voices) if (v.on) x += v.next();
         // the bridge buzz: louder strings get brighter, soft strings stay round
         const y = x * (1 - 0.5 * this.buzz) + this.buzz * 0.32 * Math.tanh(7 * x);
-        this.dc = y - this.dcX + 0.995 * this.dc; this.dcX = y;
+        this.dc = y - this.dcX + this.dcR * this.dc; this.dcX = y;
         out[i] = Math.tanh(this.dc * this.level * 0.75);
       }
       return out;
